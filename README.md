@@ -1,6 +1,6 @@
 # Commodity Futures Time-Series Momentum
 
-[![CI](https://github.com/Jesstran12/Project-2-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/Jesstran12/Project-2-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model/actions/workflows/ci.yml)
+[![CI](https://github.com/Jesstran12/Commodity-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/Jesstran12/Commodity-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model/actions/workflows/ci.yml)
 
 A rules-based long/short trend-following strategy on a basket of liquid commodity futures,
 backtested the way a systematic desk would review it: lookahead-free, gross and net of costs,

@@ -23,8 +23,8 @@ uv --version
 ## 2. Clone the repository
 
 ```
-git clone git@github.com:Jesstran12/Project-2-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model.git
-cd Project-2-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model
+git clone git@github.com:Jesstran12/Commodity-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model.git
+cd Commodity-Multi-Basket-TSMOM-Strategy-Portfolio-Risk-Threshold-Model
 ```
 
 ## 3. Create the environment
