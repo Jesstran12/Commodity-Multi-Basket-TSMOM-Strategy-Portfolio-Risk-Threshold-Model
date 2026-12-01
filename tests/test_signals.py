@@ -15,7 +15,14 @@ from pandas.testing import assert_frame_equal, assert_series_equal
 
 from src.config import load_config
 from src.data import clean_price_index, clean_returns
-from src.signals import SIGNAL_VALUES, SUMMARY_COLUMNS, signal_summary, trailing_return, tsmom
+from src.signals import (
+    SIGNAL_VALUES,
+    SUMMARY_COLUMNS,
+    TIE_TOLERANCE,
+    signal_summary,
+    trailing_return,
+    tsmom,
+)
 from tests.integrity import assert_no_lookahead
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +125,16 @@ class TestTsmom:
         out = tsmom(p, lookback=2)
         # P(t) == P(t-2) on every row from r3: 100/100 - 1 = 0, 90/90 - 1 = 0 -> 0, not +1/-1.
         expected = pd.Series([NA, NA, 0.0, 0.0, 0.0, 0.0], index=D[:6], name="A")
+        assert_series_equal(out["A"], expected)
+
+    def test_rounding_leftover_at_a_tie_is_zero(self):
+        # A price back at its old level can come out of the cumulative-product index as
+        # 1 +/- 1e-16 rather than exactly 1, with a sign that depends on the machine. Within
+        # TIE_TOLERANCE that is a tie (0); just outside it is a real move.
+        eps = 4.440892098500626e-16  # the leftover seen on copper, 2007-11-30
+        p = frame(A=[100.0, 100.0 * (1 + eps), 100.0 * (1 - eps), 100.0 * (1 + 10 * TIE_TOLERANCE)])
+        out = tsmom(p, lookback=1)
+        expected = pd.Series([NA, 0.0, 0.0, 1.0], index=D[:4], name="A")
         assert_series_equal(out["A"], expected)
 
     def test_values_are_float_and_in_the_signal_set(self):

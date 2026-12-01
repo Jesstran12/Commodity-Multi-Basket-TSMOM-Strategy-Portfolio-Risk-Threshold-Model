@@ -17,6 +17,14 @@ import numpy as np
 import pandas as pd
 
 SIGNAL_VALUES = (-1.0, 0.0, 1.0)
+
+# A trailing return this close to zero is a tie (the price is back at its level of
+# ``lookback`` rows ago) and gives a 0 signal. The price index is a cumulative product of
+# returns, so an exact tie comes out as a rounding leftover of order 1e-16 whose sign
+# depends on the CPU and the maths library: copper on 2007-11-30 and crude on 2014-01-31
+# went long on macOS/arm64 and not on Linux/x86-64, so results differed by machine.
+# Real twelve-month moves are many orders of magnitude larger than this.
+TIE_TOLERANCE = 1e-12
 """The three values a non-NaN signal can take: short, flat, long."""
 
 SUMMARY_COLUMNS = (
@@ -81,7 +89,8 @@ def tsmom(prices: pd.DataFrame, lookback: int, skip: int = 0) -> pd.DataFrame:
     """The TSMOM signal: the sign of :func:`trailing_return`.
 
     ``+1`` where the trailing return is positive, ``-1`` where negative, ``0`` where it is
-    exactly zero (a flat price, or a price back at the level it had ``lookback`` rows ago),
+    zero to within ``TIE_TOLERANCE`` (a flat price, or a price back at the level it had
+    ``lookback`` rows ago),
     NaN wherever the trailing return is NaN (warm-up, missing prices, gap echoes). Same index
     and columns as ``prices``, float dtype, every non-NaN value in ``SIGNAL_VALUES``.
     ``prices`` is not modified. Same ``ValueError`` conditions as :func:`trailing_return`.
@@ -90,7 +99,8 @@ def tsmom(prices: pd.DataFrame, lookback: int, skip: int = 0) -> pd.DataFrame:
     #   gives +1 / -1 / 0 / NaN with exactly the semantics above (``import numpy as np``).
     #   Verified by tests/test_signals.py::TestTsmom, ::TestIntegritySyntheticTrend,
     #   ::TestIntegrityNoLookahead and ::TestSnapshot.
-    return np.sign(trailing_return(prices, lookback, skip))
+    ret = trailing_return(prices, lookback, skip)
+    return np.sign(ret.where(ret.abs() > TIE_TOLERANCE, ret * 0.0))
 
 
 # ------------------------------------------------------------------ signal summary

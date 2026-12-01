@@ -5,20 +5,20 @@
 | Quantity | Value |
 |---|---:|
 | Trials (configurations evaluated) | 192 |
-| Std of the trials' net Sharpe (5 bps) | 0.157 |
-| Sharpe hurdle (expected max of the trials) | 0.433 |
-| Probabilistic Sharpe of the default (net, vs 0) | 0.958 |
-| Deflated Sharpe of the default (net) | 0.323 |
+| Std of the trials' net Sharpe (5 bps) | 0.156 |
+| Sharpe hurdle (expected max of the trials) | 0.431 |
+| Probabilistic Sharpe of the default (net, vs 0) | 0.957 |
+| Deflated Sharpe of the default (net) | 0.324 |
 
 ## The default among the trials (net Sharpe at 5 bps)
 
 | Quantity | Value |
 |---|---:|
 | Minimum | -0.29 |
-| Lower quartile | -0.00 |
+| Lower quartile | -0.01 |
 | Median | 0.12 |
 | Upper quartile | 0.23 |
-| Maximum | 0.48 |
+| Maximum | 0.47 |
 | Share of trials with Sharpe > 0 | 74.5% |
 | Default | 0.34 |
 | Default rank (1 = best) | 12 of 192 |
@@ -29,14 +29,14 @@
 
 | Cost (bps) | Ann. return | Sharpe | Max drawdown | Grid median Sharpe | Grid share Sharpe > 0 |
 |---:|---:|---:|---:|---:|---:|
-| 0 | 3.45% | 0.37 | -39.46% | 0.20 | 96.35% |
-| 5 | 3.17% | 0.34 | -40.42% | 0.12 | 74.48% |
-| 10 | 2.88% | 0.32 | -41.37% | 0.02 | 54.17% |
-| 20 | 2.30% | 0.26 | -43.22% | -0.11 | 36.46% |
+| 0 | 3.43% | 0.37 | -39.46% | 0.20 | 96.35% |
+| 5 | 3.14% | 0.34 | -40.42% | 0.12 | 74.48% |
+| 10 | 2.85% | 0.31 | -41.36% | 0.02 | 54.69% |
+| 20 | 2.28% | 0.26 | -43.21% | -0.11 | 36.46% |
 
 ## Lag sweep (default configuration)
 
 | Lag (days) | Sharpe gross | Sharpe net | Ann. return net | Grid median Sharpe net |
 |---:|---:|---:|---:|---:|
-| 1 | 0.37 | 0.34 | 3.17% | 0.15 |
-| 2 | 0.31 | 0.29 | 2.56% | 0.07 |
+| 1 | 0.37 | 0.34 | 3.14% | 0.15 |
+| 2 | 0.31 | 0.28 | 2.51% | 0.07 |

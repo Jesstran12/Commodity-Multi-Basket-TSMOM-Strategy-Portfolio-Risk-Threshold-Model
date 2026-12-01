@@ -540,20 +540,20 @@ class TestMetricsSnapshot:
     def test_hit_rates_are_whole_counts(self):
         m, _ = cached_metrics()
         e = m.metrics["Strategy (net)"]
-        assert e["hit_rate_daily"] == pytest.approx(3299 / 6410)  # 51.47% of days up
+        assert e["hit_rate_daily"] == pytest.approx(3302 / 6410)  # 51.51% of days up
         assert e["hit_rate_monthly"] == pytest.approx(160 / 306)  # 52.29% of months up
 
     def test_strategy_net_inference(self):
         m, _ = cached_metrics()
         e = m.metrics["Strategy (net)"]
-        # t = 0.342160 * sqrt(6410 / 252) = 0.342160 * 5.043462 = 1.72567
-        assert e["sharpe_t_stat"] == pytest.approx(0.342160 * np.sqrt(6410 / 252), abs=1e-5)
-        assert e["sharpe_ci_low"] == pytest.approx(-0.0341, abs=1e-4)
-        assert e["sharpe_ci_high"] == pytest.approx(0.7189, abs=1e-4)
-        assert e["psr"] == pytest.approx(0.9576, abs=1e-4)
-        assert e["skew"] == pytest.approx(-0.1145, abs=1e-4)
-        assert e["kurtosis"] == pytest.approx(2.2609, abs=1e-4)
-        assert e["best_month"] == pytest.approx(0.1138, abs=1e-4)  # March 2020
+        # t = 0.339964 * sqrt(6410 / 252) = 0.339964 * 5.043462 = 1.71459
+        assert e["sharpe_t_stat"] == pytest.approx(0.339964 * np.sqrt(6410 / 252), abs=1e-5)
+        assert e["sharpe_ci_low"] == pytest.approx(-0.0380, abs=1e-4)
+        assert e["sharpe_ci_high"] == pytest.approx(0.7167, abs=1e-4)
+        assert e["psr"] == pytest.approx(0.9565, abs=1e-4)
+        assert e["skew"] == pytest.approx(-0.1144, abs=1e-4)
+        assert e["kurtosis"] == pytest.approx(2.2545, abs=1e-4)
+        assert e["best_month"] == pytest.approx(0.1139, abs=1e-4)  # March 2020
         assert e["worst_month"] == pytest.approx(-0.1177, abs=1e-4)  # September 2011
 
     def test_the_strategy_interval_straddles_zero_and_the_basket_does_not(self):
@@ -779,12 +779,12 @@ class TestRobustnessSnapshot:
         r, _, _ = cached_robustness()
         t = r.trials
         assert t["n_trials"] == 192
-        assert t["sharpe_std"] == pytest.approx(0.1574, abs=1e-4)
-        # hurdle = 0.157403 * 2.752 (the N = 192 multiplier of Phase 5) = 0.4332
-        assert t["sharpe_hurdle"] == pytest.approx(0.4332, abs=1e-4)
-        assert t["psr"] == pytest.approx(0.9576, abs=1e-4)  # Phase 5's, unchanged
-        assert t["dsr"] == pytest.approx(0.3233, abs=1e-4)
-        # The default's net Sharpe (0.342) is below the hurdle: the DSR is under one half.
+        assert t["sharpe_std"] == pytest.approx(0.1565, abs=1e-4)
+        # hurdle = 0.156496 * 2.752 (the N = 192 multiplier of Phase 5) = 0.4307
+        assert t["sharpe_hurdle"] == pytest.approx(0.4307, abs=1e-4)
+        assert t["psr"] == pytest.approx(0.9565, abs=1e-4)  # Phase 5's, unchanged
+        assert t["dsr"] == pytest.approx(0.3239, abs=1e-4)
+        # The default's net Sharpe (0.340) is below the hurdle: the DSR is under one half.
         assert t["dsr"] < 0.5
 
     def test_every_trial_has_a_sharpe_and_a_life_of_25_years(self):
@@ -800,40 +800,40 @@ class TestRobustnessSnapshot:
     def test_the_selection_picks_the_a_priori_lookback(self):
         r, _, _ = cached_robustness()
         t, s = r.is_oos_table, r.is_oos_summary
-        assert t["sharpe_is"].tolist() == pytest.approx([0.1877, 0.2639, -0.0148, 0.2936], abs=1e-4)
+        assert t["sharpe_is"].tolist() == pytest.approx([0.1788, 0.2653, -0.0138, 0.2943], abs=1e-4)
         assert t["sharpe_oos"].tolist() == pytest.approx(
-            [-0.2238, 0.0729, 0.1865, 0.3827], abs=1e-4
+            [-0.2092, 0.0723, 0.1859, 0.3780], abs=1e-4
         )
         assert t["n_days_is"].tolist() == [3156, 3093, 3030, 2968]
         assert s["selected_lookback"] == s["default_lookback"] == 252
         assert s["oos_gap"] == 0.0
-        assert s["selected_degradation"] == pytest.approx(-0.0891, abs=1e-4)
+        assert s["selected_degradation"] == pytest.approx(-0.0838, abs=1e-4)
 
     def test_cost_sweep_falls_gently(self):
         r, _, _ = cached_robustness()
         c = r.cost_sweep
-        assert c["sharpe"].tolist() == pytest.approx([0.3680, 0.3422, 0.3163, 0.2646], abs=1e-4)
+        assert c["sharpe"].tolist() == pytest.approx([0.3658, 0.3400, 0.3141, 0.2622], abs=1e-4)
         assert c["sharpe"].is_monotonic_decreasing
         bt, _ = cached_backtest()
         assert c.loc[5.0, "sharpe"] == bt.summary["sharpe_net"]
         assert c.loc[0.0, "sharpe"] == bt.summary["sharpe_gross"]
         assert c["grid_share_positive"].tolist() == pytest.approx(
-            [185 / 192, 143 / 192, 104 / 192, 70 / 192]
+            [185 / 192, 143 / 192, 105 / 192, 70 / 192]
         )
 
     def test_lag_two_is_below_lag_one(self):
         r, _, _ = cached_robustness()
         lag = r.lag_sweep
-        assert lag["sharpe_net"].tolist() == pytest.approx([0.3422, 0.2867], abs=1e-4)
-        assert lag["sharpe_gross"].tolist() == pytest.approx([0.3680, 0.3125], abs=1e-4)
+        assert lag["sharpe_net"].tolist() == pytest.approx([0.3400, 0.2824], abs=1e-4)
+        assert lag["sharpe_gross"].tolist() == pytest.approx([0.3658, 0.3082], abs=1e-4)
 
     def test_where_the_default_sits(self):
         r, _, _ = cached_robustness()
         d = r.distribution
         assert d["default_rank"] == 12
-        assert d["sharpe_median"] == pytest.approx(0.1156, abs=1e-4)
-        assert d["sharpe_min"] == pytest.approx(-0.2870, abs=1e-4)
-        assert d["sharpe_max"] == pytest.approx(0.4752, abs=1e-4)
+        assert d["sharpe_median"] == pytest.approx(0.1162, abs=1e-4)
+        assert d["sharpe_min"] == pytest.approx(-0.2861, abs=1e-4)
+        assert d["sharpe_max"] == pytest.approx(0.4717, abs=1e-4)
         assert d["best_trial"] == "L 252 / vol 120 rolling / daily / skip 0 / lag 1"
         assert d["worst_trial"] == "L 63 / vol 20 rolling / daily / skip 0 / lag 2"
 
@@ -842,7 +842,7 @@ class TestRobustnessSnapshot:
         net = r.blocks[r.blocks["series"] == "Strategy (net)"].set_index("block")
         assert net["n_days"].tolist() == [1709, 1511, 1508, 1682]
         assert net["n_days"].sum() == 6410  # the blocks tile the life
-        assert net["sharpe"].tolist() == pytest.approx([0.5170, 0.2115, -0.2188, 0.7963], abs=1e-4)
+        assert net["sharpe"].tolist() == pytest.approx([0.5183, 0.2116, -0.2304, 0.7970], abs=1e-4)
         # The expected pattern: strongest 2000-2007 and 2020 on, weakest 2014-2019.
         assert net["sharpe"].idxmin() == "2014-2019" and net["sharpe"].idxmax() == "2020-present"
 
@@ -858,16 +858,16 @@ class TestRobustnessSnapshot:
         assert rs.loc["Strategy (net)", "n_windows"] == 5655
         assert rs.loc["^BCOM", "n_windows"] == 5601
         assert rs.loc["Strategy (net)", "min_date"] == pd.Timestamp("2019-01-24")
-        assert rs.loc["Strategy (net)", "min"] == pytest.approx(-1.1037, abs=1e-4)
-        assert rs.loc["Strategy (net)", "max"] == pytest.approx(1.2686, abs=1e-4)
+        assert rs.loc["Strategy (net)", "min"] == pytest.approx(-1.1042, abs=1e-4)
+        assert rs.loc["Strategy (net)", "max"] == pytest.approx(1.2703, abs=1e-4)
 
     def test_regimes(self):
         r, _, _ = cached_robustness()
         g = r.regimes.set_index(["regime", "series"])
         assert g.loc[("stress", "Strategy (net)"), "n_days"] == 1544
         assert g.loc[("calm", "Strategy (net)"), "n_days"] == 4866
-        assert g.loc[("stress", "Strategy (net)"), "sharpe"] == pytest.approx(-0.4763, abs=1e-4)
-        assert g.loc[("calm", "Strategy (net)"), "sharpe"] == pytest.approx(0.6001, abs=1e-4)
+        assert g.loc[("stress", "Strategy (net)"), "sharpe"] == pytest.approx(-0.4762, abs=1e-4)
+        assert g.loc[("calm", "Strategy (net)"), "sharpe"] == pytest.approx(0.5972, abs=1e-4)
 
     def test_metrics_with_the_grid_deflate_the_strategy(self, tmp_path):
         r, _, _ = cached_robustness()
@@ -875,7 +875,7 @@ class TestRobustnessSnapshot:
         m = run_metrics(quick_config(tmp_path), ROOT, t["n_trials"], t["sharpe_std"])
         net, gross = m.metrics["Strategy (net)"], m.metrics["Strategy (gross)"]
         assert net["dsr"] == t["dsr"] and net["sharpe_hurdle"] == t["sharpe_hurdle"]
-        assert gross["dsr"] == pytest.approx(0.3713, abs=1e-4)
+        assert gross["dsr"] == pytest.approx(0.3720, abs=1e-4)
         assert m.metrics["EW long-only (net)"]["dsr"] == m.metrics["EW long-only (net)"]["psr"]
 
 
