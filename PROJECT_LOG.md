@@ -12,9 +12,9 @@
 
 | | |
 |---|---|
-| **Status** | **Phase 6 `SCAFFOLDED`** 2026-10-15: the assignment is on `main` (`PHASE6_INSTRUCTIONS.md`; TODOs 60–77 across the new `src/robustness.py` and `src/subperiods.py`, `src/report.py` and `src/cli.py`; Decisions 58–61); starting state `129 failed / 526 passed`, complete at `655 passed`, validated against a reference implementation. Phase 5 `DONE` 2026-10-15 (closed on `ba1d940`, `results/` in `5c70ec2`; Decision 57). Phases 0–4 `DONE` (Phase 4 on `a280750`, tagged `v0.2`; Phase 3 on `fa431cb`; Phase 2 on `2eb0d1c`; Phases 0–1 `v0.1`). `N_trials` = 0 until the grid lands. |
-| **Next up** | Implement Phase 6 on `phase-6`, one pull request, cross-check, merge, tag `v0.3`. |
-| **Last session** | 2026-10-15 — Phase 6 assignment prepared |
+| **Status** | **Phase 8 `DONE`** 2026-10-28 (Decision 65; README write-up, `notebooks/strategy.ipynb` executed and run by CI, §10 walked with citations, version 1.0.0, tag `v1.0`; `727 passed`). Phase 7 `DONE` 2026-10-27 (Decision 63; `src/plots.py`, `figures` and `report` stages, seven figures, README table injected). **Signal tie rule 2026-10-28 (Decision 64):** the first CI run after the push showed the pinned snapshot numbers differ on x86_64 (44 exact price ties resolved by platform rounding); `tsmom` now reads a trailing return within 1e-12 of zero as 0; every number re-pinned from an empty grid cache and `results/`, `figures/`, README regenerated: net Sharpe **0.340** (gross 0.366), max drawdown −40.42% (unchanged), PSR 0.957, **DSR 0.324** (gross 0.372), hurdle 0.431, net Sharpe std 0.156, L = 252 selected (IS 0.294, OOS 0.378), default 12 of 192, blocks 0.52 / 0.21 / −0.23 / 0.80; `701 passed`. Phase 6 `DONE` 2026-10-27 (squash `602c3cb`, Decision 62, `v0.3`). Phase 5 `DONE` 2026-10-15 (`ba1d940`, Decision 57). Phases 0–4 `DONE` (Phase 4 `a280750`, `v0.2`; Phases 0–1 `v0.1`). `N_trials` = 192. |
+| **Next up** | Push `main` and the `v1.0` tag (CI will execute the notebook for the first time on that push); then decide whether the repository goes public and whether any Phase 9 extension is worth a sitting. CI is green on `9c75db3` (`701 passed`). |
+| **Last session** | 2026-10-28 — Phase 8 write-up done on `main` (Decision 65), `v1.0` |
 | **Blockers** | None. |
 
 ---
@@ -39,7 +39,9 @@ with the sensitivity of results to each one shown rather than hidden.
 - For each instrument `i` on date `t`, compute trailing return over `L` trading days:
   `r_i(t-L, t) = P_i(t) / P_i(t-L) - 1` (on the cleaned price series, see §3.3).
 - Signal `s_i(t) = sign(r_i(t-L, t))`, taking values `{+1, -1}`; `0` if the trailing return is
-  exactly zero; `NaN` if fewer than `L+1` valid observations exist.
+  zero, meaning within `1e-12` of zero (a numerical guard, not a parameter: the price index
+  compounds returns, so an exact price tie lands ~1e-16 off; Decision 64); `NaN` if fewer than
+  `L+1` valid observations exist.
 - **Default `L = 252`** (~12 months). No skip-month by default (matches Moskowitz, Ooi &
   Pedersen 2012 futures TSMOM). Skip-month (`skip = 21`) is a robustness variant.
 - **Economic rationale (for README):** slow diffusion of information, investor under- and
@@ -340,6 +342,11 @@ verified.
   Closed 2026-09-20: implementation `2eb0d1c` (TODOs 14–16) verified against the reference,
   same construction; `147 passed`, 18 lookahead tests green; §5 output identical to the
   expected tables; CI green on `main`.
+  Tie rule 2026-10-28 (Decision 64): `tsmom` sets the signal to 0 within `TIE_TOLERANCE`
+  (1e-12) of zero. 47 instrument-days of the snapshot have a settlement equal to the one 252
+  rows earlier; the compounded index made only 3 of them exact zeros and left 44 at ±1e-16,
+  whose sign differed between arm64 and x86_64 (CI red on the pinned numbers since the
+  Phase 5 close-out). Now 47 flat days on every platform; net Sharpe 0.342 → 0.340.
 - [x] **F2.2 Lookahead test harness** — `DONE`
   Reusable `assert_no_lookahead(fn, prices, t)` utility in `tests/integrity.py`, applied to every
   downstream stage as it lands. Accept: used by F2.1, F3.x, F4.1 tests. Notes: delivered
@@ -521,7 +528,7 @@ verified.
 
 ### Phase 6 — Robustness
 
-- [ ] **F6.1 Grid runner** — `SCAFFOLDED`
+- [x] **F6.1 Grid runner** — `DONE`
   Iterate §5.3 grid, cache to `results/grid.parquet`, record `N_trials`. Accept: resumable;
   under ~5 minutes on snapshot. Notes: scaffolded 2026-10-15 in a new module,
   `src/robustness.py` (TODOs 60 `grid_specs`, 61 `trial_config`, 62 `evaluate_trial`, 63
@@ -531,11 +538,19 @@ verified.
   `tests/test_robustness.py`, among them the §5.3 guarantee that the in-sample numbers cannot
   see the out-of-sample data; the resume, interruption and fingerprint behaviour in
   `tests/test_cli.py::TestLoadOrRunGrid`; the full 192-trial grid runs in the suite.
-- [ ] **F6.2 IS/OOS analysis** — `SCAFFOLDED`
+  Closed 2026-10-27: TODOs 60–64 and 76 the same construction as the reference (the product
+  in config order, `dataclasses.replace` per trial, the sha256 of the sorted-key JSON as the
+  fingerprint, the cache keyed by the six parameters); `make robustness` from an empty cache
+  12.6 s on the verification run (8.1 s on the implementer's machine), 192 trials, a second
+  run `192 cached, 0 computed`; `N_trials` = 192 on the two strategy columns of
+  `results/metrics.json`.
+- [x] **F6.2 IS/OOS analysis** — `DONE`
   Select `L` on IS, evaluate OOS, report degradation vs a-priori default. Accept: output table in
   `results/is_oos.md`. Notes: scaffolded 2026-10-15 (TODO 65 `is_oos`; the report through the
   provided `is_oos_md` and TODO 75 `format_frame_md` in `src/report.py`; Decision 60).
-- [ ] **F6.3 Sub-period analysis** — `SCAFFOLDED`
+  Closed 2026-10-27: TODO 65 the same construction as the reference; `results/is_oos.md`
+  identical to the expected table (L = 252 selected, IS 0.294, OOS 0.383, `oos_gap` 0.00).
+- [x] **F6.3 Sub-period analysis** — `DONE`
   Calendar blocks, per-year, rolling 3y Sharpe, regime view with hindsight caveat. Accept:
   `results/subperiods.md`. Notes: scaffolded 2026-10-15 in a new module, `src/subperiods.py`
   (TODOs 69 `block_stats`, 70 `calendar_year_returns`, 71 `rolling_sharpe`, 72
@@ -543,7 +558,10 @@ verified.
   `robustness.regime_vol_quantile` (Decision 61). 27 tests in `tests/test_subperiods.py`,
   including a no-lookahead test on the rolling Sharpe and a test that shows the regime labels'
   hindsight.
-- [ ] **F6.4 Cost and lag sweeps** — `SCAFFOLDED`
+  Closed 2026-10-27: TODOs 69–74 the same construction as the reference (one difference of no
+  effect: `regime_stats` leaves `n_days` to pandas' inferred `int64` rather than casting);
+  `results/subperiods.md` and every block, year, rolling and regime number equal.
+- [x] **F6.4 Cost and lag sweeps** — `DONE`
   Net Sharpe vs cost bps and vs lag. Accept: `results/sweeps.md`. Notes: scaffolded 2026-10-15
   (TODOs 66 `cost_sweep`, 67 `lag_sweep`, 68 `grid_distribution`; 77 `run_robustness` in
   `src/cli.py`, the `robustness` stage writing the three reports; Decision 60; the §8
@@ -553,24 +571,92 @@ verified.
 
 ### Phase 7 — Figures and report
 
-- [ ] **F7.1 equity_curve.png** — `TODO`  Log scale; gross, net, 3 benchmarks; legend with net
-  Sharpe. Notes: —
-- [ ] **F7.2 drawdown.png** — `TODO`  Strategy net vs EW long-only. Notes: —
-- [ ] **F7.3 param_sensitivity.png** — `TODO`  Heatmap + cost lines from grid. Notes: —
-- [ ] **F7.4 returns_by_subperiod.png** — `TODO`  Blocks + per-year bars, strategy vs benchmark.
-  Notes: —
-- [ ] **F7.5 Extra figures** — `TODO`  rolling_sharpe, is_oos, exposure. Notes: —
-- [ ] **F7.6 Report generation** — `TODO`  `make report` regenerates all `results/*.md` and
-  injects the metrics table into README between `<!-- METRICS:START/END -->`. Notes: —
+- [x] **F7.1 equity_curve.png** — `DONE`  Log scale; gross, net, 3 benchmarks; legend with net
+  Sharpe. Notes: implemented 2026-10-27 directly on `main` (Decision 63) in the new
+  `src/plots.py`: `wealth_index` (growth of 1 over each series' life, a missing print
+  carried flat) and `equity_curve_figure` (five lines, log scale, each legend entry
+  "`<name>: Sharpe x.xx`" from the metrics table, so the gross line reads 0.37 and the net
+  0.34). Net just under gross everywhere; the long-only basket flat from 2011 to 2020.
+- [x] **F7.2 drawdown.png** — `DONE`  Strategy net vs EW long-only. Notes: `drawdown_curve`
+  (wealth over its running peak with the start counted as a peak, the construction of
+  `metrics.max_drawdown`; a test pins its minimum to the backtest's `max_drawdown_net`,
+  −40.42%) and `drawdown_figure`; shows strategy gross **and** net (§13) with the long-only
+  basket. Never above zero; strategy trough −40% in 2020, long-only −48% in 2008.
+- [x] **F7.3 param_sensitivity.png** — `DONE`  Heatmap + cost lines from grid. Notes:
+  `sensitivity_table` (net Sharpe at `costs.cost_bps`, lookback × vol window, the other four
+  grid parameters at their defaults, NaN where a trial is missing) and `cost_curves` (the
+  default trial's Sharpe at each cost beside the grid's quartiles and median) feed
+  `param_sensitivity_figure`: every cell annotated, the default cell outlined, `n/a` where
+  empty; right panel the default line over the grid median and interquartile band. On the
+  snapshot the 252 row reads 0.27 / **0.34** / 0.41: the default is second of 12 behind
+  (252, 120); the grid median crosses zero near 11 bps while the default is still 0.26 at
+  20 bps.
+- [x] **F7.4 returns_by_subperiod.png** — `DONE`  Blocks + per-year bars, strategy vs benchmark.
+  Notes: `returns_by_subperiod_figure` over `block_stats` and `calendar_year_returns`: grouped
+  bars of annualised return per block (top) and compounded return per year (bottom) for
+  strategy gross, net and the long-only basket. 2014–2019 the only negative block; years mix
+  signs (16 up, 10 down; 2016 −21.6%, 2025 +24.6%).
+- [x] **F7.5 Extra figures** — `DONE`  rolling_sharpe, is_oos, exposure. Notes:
+  `rolling_sharpe_figure` (five series, a line at zero); `is_oos_figure` (per lookback,
+  in-sample and out-of-sample Sharpe, gross at 0 bps beside net at the default cost, the
+  selected and a-priori lookback marked: both 252); `exposure_table` (gross and net leverage,
+  long and short counts from the positions) and `exposure_figure` (leverage with the 3x cap
+  drawn, never touched; counts above and below zero). Figures are PNG at 150 dpi with no
+  timestamp metadata, so two runs are byte-identical (tested).
+- [x] **F7.6 Report generation** — `DONE`  `make report` regenerates all `results/*.md` and
+  injects the metrics table into README between `<!-- METRICS:START/END -->`. Notes:
+  `run_report` in `src/cli.py`: the grid from its cache, `run_metrics` with its trial stats
+  (rewrites `backtest.md`, `benchmarks.md`, `metrics.json`, `metrics_table.md`),
+  `run_robustness` (`is_oos.md`, `subperiods.md`, `sweeps.md`), then
+  `inject_between_markers` of `metrics_table.md` verbatim into the README (`ValueError`
+  before any write when a marker is missing; idempotent). `data_quality.md` stays the panel
+  stage's. `run_figures` likewise recomputes from the cached grid so the legend's Sharpe
+  ratios are the table's. 44 tests (`tests/test_plots.py`, 30 hand-computed or
+  property-based on synthetic inputs; `tests/test_cli.py::TestRunFigures`, `::TestRunReport`,
+  `::TestMain`), `699 passed`; `make all` 14 s; `results/` unchanged by the regeneration;
+  `figures/` committed as `make all` produced it.
 
 ### Phase 8 — Write-up
 
-- [ ] **F8.1 README** — `TODO`  Rationale, method, results, robustness, inference, limitations,
-  reproduce. Reviewed against §10 checklist. Notes: —
-- [ ] **F8.2 Notebook** — `TODO`  Narrative importing `src/`, loads `results/`; executed in CI.
-  Notes: —
-- [ ] **F8.3 Final rigor review** — `TODO`  Walk §10; every item cites the file/test that proves
-  it. Tag `v1.0`. Notes: —
+- [x] **F8.1 README** — `DONE`  Rationale, method, results, robustness, inference, limitations,
+  reproduce. Reviewed against §10 checklist. Notes: rewritten 2026-10-28 directly on `main`
+  (Decision 65). Sections: the one-breath summary; the signal and why it might work (kept);
+  "The short answer" (net Sharpe 0.34, gross 0.37, −40.42% drawdown, CI −0.04 to 0.72, DSR
+  0.324, the basket's 0.71 explained by the unpaid roll against the rolling index's 0.88% a
+  year); Method (data and cleaning with the two clipped days and the platinum exclusion,
+  signal, two-stage sizing with the cap never binding at a 2.23x maximum, execution and the
+  7.1-point cumulative cost, the three benchmarks, metrics and inference); Results (the
+  injected table, equity and drawdown figures, three readings); Robustness (192 trials,
+  default 12th, the 252 row 0.27 / 0.34 / 0.41, cost sweep 0.37 → 0.26, lag 0.34 → 0.28, the
+  IS/OOS exercise selecting the a-priori 252 with 63 and 126 degrading, blocks 0.52 / 0.21 /
+  −0.23 / 0.80, 16 of 26 years up, rolling 78.7% positive, calm 0.60 against stress −0.48
+  with the hindsight caveat); Inference (t 1.71, PSR 0.957, hurdle 0.43, DSR 0.324 net and
+  0.372 gross; selection would have cost nothing here, 126 would have cost 0.31 of
+  out-of-sample Sharpe); Limitations (roll gaps, the negative price and clip rule, gap fill
+  and the 20 unpriced live-cattle days, the universe choice, no intraday / bid-ask / margin
+  and the constant-weight hold, the index's end date, the snapshot); Reproduce; the §10
+  checklist (eight items, each citing code and test); a repository map. `tests/test_readme.py`
+  (18 tests) pins every number quoted in the prose to `results/metrics.json` (the injected
+  table is cut out first), the eight citations, the limitation keywords, and gross **and** net
+  in every strategy table.
+- [x] **F8.2 Notebook** — `DONE`  Narrative importing `src/`, loads `results/`; executed in CI.
+  Notes: `notebooks/strategy.ipynb`, 21 cells (8 markdown, 13 code), committed executed
+  (1.5 MB, the seven PNGs embedded) so it renders on GitHub. Imports `src.config`,
+  `src.metrics`, `src.plots`, `src.robustness`, `src.subperiods`; loads the daily CSVs,
+  `metrics.json`, the grid cache and the six reports; recomputes Sharpe and max drawdown from
+  `returns_daily.csv` with the pipeline's functions and asserts them equal to the table within
+  1e-9; no `def`, no `class`, no network. The `notebook` target passes
+  `--ExecutePreprocessor.record_timing=False` so no timestamps land in the file: two
+  executions hash identically. CI runs `make notebook` after the tests. `tests/test_notebook.py`
+  (6 tests: valid nbformat 4, imports `src` and reads `results`, every cell parses, no
+  functions or classes, no `yfinance`, the Makefile executes it) and
+  `tests/test_ci.py::test_workflow_executes_the_notebook`. `make notebook` 4 s.
+- [x] **F8.3 Final rigor review** — `DONE`  Walk §10; every item cites the file/test that proves
+  it. Tag `v1.0`. Notes: §10 walked below, each item citing its code and test; the README's
+  checklist is the public copy and `tests/test_readme.py::TestRigorChecklist` keeps it at eight
+  cited items with no `TODO`. `pyproject.toml` version 1.0.0 (`uv.lock` re-resolved, one line).
+  `make lint test` **`727 passed`**; `make all` 11 s with `results/`, `figures/` and the README
+  table unchanged. Tag `v1.0` on the Phase 8 commit, local until pushed.
 
 ### Phase 9 — Optional extensions (each needs the core `DONE` first)
 
@@ -584,14 +670,43 @@ verified.
 
 ## 10. Rigor checklist (README must cite evidence for each)
 
-- [ ] No lookahead: perturbation tests pass for signal, vol, weights, positions.
-- [ ] Costs applied; every result shown gross and net.
-- [ ] Explicit two-stage vol targeting with a leverage cap; cap-binding fraction reported.
-- [ ] Walk-forward: a-priori parameters; IS/OOS selection exercise reported with degradation.
-- [ ] Parameter sensitivity grid shown; `N_trials` disclosed; DSR reported.
-- [ ] Benchmarked against EW long-only, EW vol-targeted, and an external index.
-- [ ] Overfitting discussed honestly, including what the IS/OOS exercise cost.
-- [ ] Data limitations stated: roll gaps, negative-price handling, gap fill, universe choice.
+Walked 2026-10-28 (F8.3); the README's "Rigor checklist" section is the public copy.
+
+- [x] No lookahead: perturbation tests pass for signal, vol, weights, positions.
+  `tests/integrity.py::assert_no_lookahead`; `tests/test_signals.py::TestIntegrityNoLookahead`,
+  `tests/test_portfolio.py::TestIntegrityNoLookahead` (vol, raw weights, `n_live`, portfolio
+  vol, daily and monthly weights), `tests/test_backtest.py` (`test_positions_have_no_lookahead`,
+  `test_gross_and_net_returns_have_no_lookahead`,
+  `test_net_returns_have_no_lookahead_on_the_snapshot`), `tests/test_benchmark.py::test_no_lookahead`,
+  `tests/test_subperiods.py::test_lookahead_rolling_sharpe`,
+  `tests/test_robustness.py::TestIntegrityIsOosSelection`.
+- [x] Costs applied; every result shown gross and net. `src/backtest.py` (`transaction_costs`,
+  `run`); `tests/test_backtest.py` (`test_unit_flip_costs_two_bps_over_ten_thousand`,
+  `test_net_is_gross_minus_cost_wherever_gross_exists`); every table and figure carries both
+  (`tests/test_readme.py::TestEveryStrategyTableShowsGrossAndNet`, `tests/test_plots.py`).
+- [x] Explicit two-stage vol targeting with a leverage cap; cap-binding fraction reported.
+  `src/portfolio.py` (`size_positions`, `leverage_cap`); `tests/test_portfolio.py`
+  (`TestIntegrityVolTargeting`, `TestLeverageCap`, `TestSnapshot::test_gross_never_exceeds_the_cap`);
+  0.00% of days in `results/metrics_table.md` and `results/backtest.md`.
+- [x] Walk-forward: a-priori parameters; IS/OOS selection exercise reported with degradation.
+  `config/default.yaml`; `src/robustness.py::is_oos`; `results/is_oos.md`, `figures/is_oos.png`;
+  `tests/test_robustness.py::TestIntegrityIsOosSelection`.
+- [x] Parameter sensitivity grid shown; `N_trials` disclosed; DSR reported.
+  `src/robustness.py::grid_specs`, `src/inference.py::deflated_sharpe`;
+  `tests/test_robustness.py::TestGridSpecs::test_default_grid_has_192_trials`,
+  `tests/test_cli.py` (`test_the_full_grid_is_192_trials_at_four_costs`,
+  `test_trials_and_the_deflated_sharpe`), `tests/test_inference.py`; `results/sweeps.md`,
+  `figures/param_sensitivity.png`; 192 and 0.324 stated in the README.
+- [x] Benchmarked against EW long-only, EW vol-targeted, and an external index.
+  `src/benchmark.py`; `tests/test_benchmark.py`; `results/benchmarks.md`; the table's five columns.
+- [x] Overfitting discussed honestly, including what the IS/OOS exercise cost. README
+  "Inference" (trial count, hurdle, DSR, the selection cost of nothing here and 0.31 had 126
+  been picked); `tests/test_readme.py::TestNumbersAreTheResultsFiles` pins the quoted numbers.
+- [x] Data limitations stated: roll gaps, negative-price handling, gap fill, universe choice.
+  README "Limitations" (seven bullets); `src/data.py` (`clean_returns`, `align_prices`,
+  `quality_gate`); `tests/test_data.py` (`test_wti_negative_settlement_days_are_clipped_and_flagged`,
+  `test_gap_of_limit_plus_one_days_stays_nan_through_resumption`); `results/data_quality.md`;
+  `tests/test_readme.py::TestLimitations`.
 
 ## 11. Decision Log (agreed at kickoff, 2026-09-03)
 
@@ -635,6 +750,7 @@ verified.
 | 36 | Config additions `data.csv_path` (null), `data.fetch_retries` (3), `data.benchmark_path` (`data/benchmark.csv`); the benchmark is a one-column wide CSV; none of the three enters the sensitivity grid (I/O settings, not strategy parameters) | Hard-code in `src/` | §13: no magic numbers in `src/`; §3.5's pluggable loader needs a path |
 | 37 | `clean_returns` edge rules: a raw value exactly at ±`clip` is neither clipped nor logged; `P(t−1) = 0` gives an infinite raw value, clipped to ±`clip` and logged with the raw infinity; NaN on either side gives NaN | Treat the bound as clipped; drop zero-denominator days | Keeps the log to genuine outliers and every non-NaN return finite (§8 negative-price test) |
 | 38 | (2026-09-14) The committed panel is rebuilt from the raw files in `data/raw/` (re-pull recorded in the manifest as 2026-09-08T15:07:58Z, yfinance 1.7.0, last row 2026-09-07): 6,724 rows to 2026-09-07, with the manifest's panel entry rebuilt offline using the recorded pull metadata. Supersedes the 2026-09-04 pull date in Decision 32 | Keep the earlier 6,723-row panel to 2026-09-04 and its manifest, one day shorter than the raw files it is supposed to derive from | The reproducibility claim (`TestSnapshot`) requires the panel to be derived from the raw files beside it. The differences are one extra row (Labor Day 2026-09-07: real prices for the six energy and metals contracts, forward-filled for the seven agriculturals) and a corrected 2026-09-04 row; no gate verdict, the `PL=F` exclusion, or the two clipped days change |
+| 39 | (2026-09-14) `CLAUDE.md` is Claude Code's per-machine instructions file and stays gitignored on every machine; the working agreement is tracked as `WORKING_AGREEMENT.md`, and each machine keeps a one-line local `CLAUDE.md` containing `@WORKING_AGREEMENT.md` so Claude Code loads it | Keep tracking `CLAUDE.md` | A tracked `CLAUDE.md` silently overwrites the other machine's own copy on every pull, because git overwrites ignored files on checkout; the agreement's content is what needed protecting from a reset, and the rename protects it without the collision |
 | 40 | (2026-09-15) Trailing return `r(t) = P(t−skip) / P(t−skip−L) − 1` is row-positional on the panel calendar and NaN only when an **endpoint** is NaN; a NaN strictly inside the window is tolerated because the clean price index carries its level across a gap. A gap of `g` price-index rows therefore costs `2g` signal days (the gap and its echo `L` rows later), and `signal_summary` reports the count as `n_missing` | Require all `L+1` observations in the window valid (drops LE=F for a year after its 20-day gap in January 2006); use the last valid price at or before `t−L` (hides the gap) | Literal §2.1 formula, one `shift` per endpoint, and what binds is counted rather than hidden |
 | 41 | (2026-09-15) The signal is computed on `clean_price_index(clean_returns(panel))`, so an instrument's first signal lands `lookback + 1` rows after its first price (the index's first row is NaN). Phase 2 adds no config key, no CLI stage and no `results/` file: the signal is an intermediate that Phase 4's backtest stage writes; the phase's numbers come from `signal_summary` (TODO 16) through the instructions doc's script | Signal on raw panel prices; a `make signals` stage writing `results/signal_summary.csv` | §3.3 fixes the series; a stage for an intermediate is I/O for its own sake, and the summary function is testable without it |
 | 42 | (2026-09-15) Harness design: `assert_no_lookahead(fn, prices, t, *, n_trials=3, seed=0)` attacks twice, log-normal noise (σ = 0.5) with 10% holes on every row after `t` (three seeded trials) and then outright truncation after `t`, and requires the output on and before `t` to match value for value and NaN for NaN. It lives in `tests/integrity.py` (not collected by pytest) with its own tests in `tests/test_integrity.py`; the lookahead tests are listed with `uv run pytest -k lookahead -vv` | Noise only; small noise (a sign signal would not flip); a pytest fixture | Two independent attacks catch both "reads the future" and "depends on how much future exists"; exact equality is the §8 wording |
@@ -657,6 +773,10 @@ verified.
 | 59 | (2026-10-15) DSR wiring: the `metrics` stage takes `N_trials` and the Sharpe spread from `load_or_run_grid` (building the grid first if the cache is missing, about 11 s), so `metrics.json` carries the grid's count whatever order the stages run in, and `make all` keeps metrics before robustness; `run_metrics` applies them to the two strategy columns only and measures the three benchmarks at one trial, a one-line change to the merged TODO 59 made with the assignment, its test updated and the change stated in `PHASE6_INSTRUCTIONS.md` | Reorder `make all` and fall back to one trial without a grid; report the DSR only in a robustness file; deflate all five columns | One answer from any stage order; the headline table shows the deflated number; nobody searched over the benchmarks |
 | 60 | (2026-10-15) Selection and sweep contracts (F6.2, F6.4): the IS/OOS candidates are the grid rows at `costs.cost_bps` with the default's other five parameters; the selected `L` has the highest finite in-sample net Sharpe, a tie going to the shorter lookback, and the out-of-sample columns are never read (two integrity tests: every in-sample number bit-identical when the returns after `is_end` are replaced; the choice unmoved when the out-of-sample columns are scrambled); `oos_gap = selected_oos - default_oos`; the cost sweep is the default trial at each cost beside the grid's median and share positive, the lag sweep the default at each lag, gross (0 bps) and net, beside the median of the trials with that lag; `grid_distribution` ranks the default (one plus the trials strictly better) and names the best and worst trial; the three reports are laid out by provided composers in `src/report.py` over a new `format_frame_md` (a TODO) | Selecting over every grid parameter; re-running each trial on data truncated at `is_end` | §5.3 selects `L` only; truncation would move the warm-up, and the in-sample number would no longer be part of the trial's own life; report layout is presentation, the phase's substance is in the numbers |
 | 61 | (2026-10-15) Sub-period contracts (F6.3): calendar blocks inclusive at both ends, `None` an open end; calendar-year returns compounded over each series' non-NaN rows, NaN (never 0) for a year without rows; the rolling Sharpe over each series' own last `rolling_sharpe_years * 252` observations, put back on the calendar afterwards (so the index's missing prints do not void every window spanning one), with a no-lookahead test; the regime view labels a day `stress` when the equal-weight long-only basket's trailing `sizing.vol_window`-day rolling vol (Phase 3's `realised_vol`, over the whole panel) is strictly above its full-sample quantile `robustness.regime_vol_quantile`, `calm` otherwise; the new key (0.75, validated in (0, 1)) stays out of the grid because it parameterises a hindsight description, not the strategy; the caveat is a constant printed above the table, and a test shows later data moving earlier labels | Named crisis windows; the sign of the basket's trailing 12-month return; windows of calendar rows | Mechanical and reproducible; the hindsight is explicit and tested rather than hidden; a regime by trailing trend would overlap the signal itself |
+| 62 | (2026-10-27) Phase 6 merged by a squash of `phase-6` (`602c3cb`) without a pull request or the §7 report-back, as for Phases 4–5 (Decisions 53, 57), since the branch reproduces every §5 number byte for byte and `results/` regenerated on the merged tree is unchanged, so the branch's committed files stand; the same branch retired `LEARNING_LOG.md` (deleted and ignored in one commit), accepted as a per-person file like `WORKING_AGREEMENT.md` (Decision 39), with the stale `.gitignore` comment corrected in the close-out commit; the remote `phase-6` branch kept; tagged `v0.3` on the close-out commit as `v0.2` was | Wait for the pull request; split the log deletion out of the squash | The numbers are exact and the stage deterministic; the file is a personal log and carries no code |
+| 63 | (2026-10-27) Phase 7 implemented directly on `main` in one session at the user's direction, as Phase 0 was (Decision 31): no `PHASE7_INSTRUCTIONS.md`, no assignment, one commit; tests written and watched failing before the code. Conventions fixed with it: every figure of strategy returns carries the gross and the net series (§13), the drawdown and sub-period figures add the long-only basket, the equity legend carries the metrics table's Sharpe ratios (the `figures` stage recomputes `run_metrics` from the cached grid so they agree), the IS/OOS figure shows the selection at the default cost beside the same selection at zero cost, figures are PNG at 150 dpi without timestamp metadata so two runs are byte-identical; `make report` regenerates the six derived reports (not `data_quality.md`, the panel stage's) and injects `results/metrics_table.md` verbatim between the README markers; the `figures` stage reads the grid from its cache and adds no trial, `N_trials` stays 192; `figures/` committed as `make all` produced it | Prepare it as an assignment like Phases 1–6; a `phase-7` branch squashed by its own author | The figures are presentation over numbers already cross-checked in Phase 6, with little to learn from stubs; a branch merged by the person who wrote it adds ceremony without review |
+| 64 | (2026-10-28) Signal tie rule: `tsmom` reads a trailing return within `TIE_TOLERANCE = 1e-12` of zero as 0 (a module constant with a docstring, not a config key and not in the grid: any value between the ~1e-16 of a compounded tie and the 3e-5 of the smallest genuine trailing return on the snapshot gives the same signal). Found when the first CI run after the Phase 7 push failed the pinned snapshot tests by ~0.1%: 47 instrument-days have a settlement equal to the one 252 rows earlier, the compounded price index leaves 44 of them at ±1e-16, and arm64 and x86_64 round those differently (the Linux value was bit-identical on 2026-10-15 and 2026-10-28, so CI had been red on these tests since the Phase 5 close-out; `TZ=UTC` changes nothing locally). The fix was chosen over loosening the tests. Every pinned number re-pinned from a regeneration with an empty grid cache (the cache fingerprint covers config and data, not code, so a code change needs `rm results/grid.parquet` by hand); `results/`, `figures/`, the README table regenerated; the Phase 5 and 6 instruction docs carry a dated note that their expected numbers predate the rule | Widen the pinned tests' tolerance to ~1e-2 and keep the signal; skip the snapshot tests on CI; compute the signal on raw prices (fails on the negative WTI print) | The spec says a tie is 0, and a signal that depends on the CPU is not reproducible; the fix costs 0.002 of Sharpe and nothing in interpretation |
+| 65 | (2026-10-28) Phase 8 implemented directly on `main` in one session at the user's direction, as Phase 7 (Decision 63): no `PHASE8_INSTRUCTIONS.md`, no assignment, one commit. README rewritten as the full write-up with every number taken from `results/` and pinned there by `tests/test_readme.py`; `notebooks/strategy.ipynb` built as 21 cells and committed executed with the seven PNGs embedded so it renders on GitHub, the `notebook` target passing `--ExecutePreprocessor.record_timing=False` so the file carries no timestamps and a re-execution leaves no diff; CI runs `make notebook` after the tests; `tests/test_notebook.py` holds the notebook to the §13 rule (imports `src`, loads `results`, no `def` or `class`, no network); project version 1.0.0; tag `v1.0` on the Phase 8 commit. The reviewer checks run before closing: four numbers spot-checked against `results/metrics_table.md` (net 0.34, DSR 0.324, basket 0.71, drawdown −40.42%), every strategy table gross and net, the known limitations named, 192 and the DSR stated, eight cited checklist items, `make notebook` clean | A writing assignment with a README skeleton and a numbers-pack script; the notebook committed without outputs | The user's call; the write-up is prose over numbers verified in Phases 4–7, with little to learn from a skeleton; outputs committed so the narrative reads without running anything, and they are deterministic |
 
 ## 12. Session Log
 
@@ -702,7 +822,8 @@ verified.
   18 `asset_weights`, 19 `rebalance_dates`, 20 `hold` written; `TestRealisedVol`,
   `TestAssetWeights`, `TestRebalanceDates`, `TestHold`, `TestIntegrityRebalanceSchedule`
   passing. TODOs 21–24 open; full suite not re-run; nothing committed. Next: TODO 21.
-- **2026-09-30** — TODOs 17–20 and the logs committed on `phase-3` (`35b31af`) and the branch pushed; not to `main`. TODO 21 `portfolio_vol` quizzed and
+- **2026-09-30** — TODOs 17–20 and the logs committed on `phase-3` (`35b31af`, `CLAUDE.md`
+  now tracked) and the branch pushed; not to `main`. TODO 21 `portfolio_vol` quizzed and
   written; `TestPortfolioVol` passing. TODO 22 `leverage_cap` quizzed and written;
   `TestLeverageCap` passing. TODO 23 `size_positions` quizzed and written;
   `TestSizePositions` and `TestIntegrity*` passing. TODO 24 `sizing_summary` quizzed and written, not yet
@@ -763,11 +884,41 @@ verified.
   new tests; starting state `129 failed / 526 passed`, complete at `655 passed`; expected
   numbers in `PHASE6_INSTRUCTIONS.md` §5. Next: implement Phase 6 on `phase-6`, one pull
   request, cross-check, merge, tag `v0.3`.
+- **2026-10-15** — Phase 6 assignment pushed to `origin/main` (`74bbc14..a61e3c3`); CI is red on
+  the 129 unimplemented tests by design until the phase is implemented. Next: implement Phase 6
+  on `phase-6`, one pull request, cross-check, merge, tag `v0.3`.
 - **2026-10-26** — Phase 6 TODOs 60–77 implemented on `phase-6` (uncommitted): ruff clean,
   `655 passed`; `make robustness` from an empty cache 8.1 s, 192 trials, std 0.157, hurdle
   0.433, PSR 0.958, DSR 0.323; §5 output and `results/metrics_table.md` match
   `PHASE6_INSTRUCTIONS.md` line for line. Feature Log and Current State left for the
   close-out, as the instructions say. Next: commit, push, one PR, cross-check, merge, `v0.3`.
+- **2026-10-27** — Phase 6 cross-checked and closed: `phase-6` (`cf61bc4`) ruff clean, `655
+  passed`, every §8 integrity class green, `tests/`, `data/`, `config/` untouched; the §5
+  script's output and `results/metrics_table.md` identical to the expected ones line for line;
+  `make robustness` from an empty cache 12.6 s; TODOs 60–77 match the reference implementation
+  in substance; `N_trials` = 192. The branch was one commit behind `main`, so the squash
+  conflicted in both session logs; both entries kept. Merged by squash `602c3cb` without a pull
+  request (Decision 62), F6.1–F6.4 `DONE`, tagged `v0.3`. Next: the Phase 7 assignment.
+- **2026-10-27** — Phase 7 implemented directly on `main` (Decision 63): `src/plots.py` (five
+  pure helpers, seven figure builders, `save_figure`), `run_figures` and `run_report` stages in
+  `src/cli.py`, 44 tests written first, `699 passed`; `make all` 14 s from the snapshot, seven
+  figures under `figures/`, the metrics table injected into `README.md`, `results/` unchanged
+  by the regeneration. F7.1–F7.6 `DONE`. `N_trials` 192. Next: Phase 8.
+- **2026-10-27** — Pushed `main` (`61c531a..01222d6`: the Phase 6 scaffold record, the Phase 6
+  implementation and close-out, Phase 7) and the `v0.3` tag. Next: Phase 8.
+- **2026-10-28** — CI on `01222d6` red: 10 pinned snapshot tests off by ~0.1% on x86_64 (the
+  same Linux values on 2026-10-15: red since the Phase 5 close-out). Cause: 44 exact price ties
+  whose compounded trailing return is ±1e-16 and whose sign is platform rounding. Decision 64:
+  `TIE_TOLERANCE = 1e-12` in `tsmom` (two tests first, watched failing). Re-pinned 11 tests
+  from an empty-cache regeneration, `results/`, `figures/`, README table regenerated; net
+  Sharpe 0.340, DSR 0.324; `701 passed`. Pushed `main`. Next: confirm CI green; Phase 8.
+- **2026-10-28** — CI on `9c75db3` green: `701 passed` on x86_64 with the macOS-pinned numbers,
+  so the tie rule accounts for the whole of the platform drift. First green run on `main`
+  since the Phase 4 close-out. Next: Phase 8.
+- **2026-10-28** — Phase 8 done directly on `main` (Decision 65): README rewritten as the full
+  write-up with the §10 checklist cited item by item, `notebooks/strategy.ipynb` (executed,
+  deterministic, run by CI), three test files pinning the write-up to `results/`; version
+  1.0.0; `727 passed`; tag `v1.0` local. Next: push `main` and `v1.0` when the user says so.
 
 ## 13. Engineering ground rules
 

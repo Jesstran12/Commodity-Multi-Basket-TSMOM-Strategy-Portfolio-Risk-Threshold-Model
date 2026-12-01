@@ -151,7 +151,7 @@ Three things to read off the table and the two figures:
   everywhere: costs took 0.03 of Sharpe. The drawdown profile is long and shallow rather than
   sharp: the worst net drawdown, -40.42%, took 2,442 trading days (about ten years) from peak
   to recovery, and the single worst month was -11.77%.
-- **The long-only basket beat it, and that is partly an artefact.** The basket's 10.48% a year
+- **The long-only basket beat it, and that is partly an artifact.** The basket's 10.48% a year
   comes from unadjusted front-month series that track the spot price and never pay the roll.
   The index that does roll made 0.88% a year with a -75.00% drawdown. The strategy is short
   about half the time, so it is flattered less by this than the basket is; a fair comparison

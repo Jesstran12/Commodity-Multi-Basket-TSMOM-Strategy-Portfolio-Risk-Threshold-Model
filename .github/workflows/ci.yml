@@ -27,4 +27,5 @@ jobs:
       - name: Test
         run: uv run pytest
 
-      # Later phases add: notebook execution (`make notebook`) once notebooks/strategy.ipynb exists.
+      - name: Execute the notebook headless
+        run: make notebook

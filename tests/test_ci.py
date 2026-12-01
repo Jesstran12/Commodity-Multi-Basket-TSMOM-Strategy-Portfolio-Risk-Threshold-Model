@@ -37,3 +37,10 @@ def test_workflow_runs_ruff_and_pytest():
 
 def test_readme_has_ci_badge():
     assert "workflows/ci.yml/badge.svg" in README.read_text()
+
+
+def test_workflow_executes_the_notebook():
+    wf = _load_workflow()
+    steps = [step for job in wf["jobs"].values() for step in job["steps"]]
+    commands = " ".join(step.get("run", "") for step in steps)
+    assert "make notebook" in commands

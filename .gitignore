@@ -20,9 +20,17 @@ wheels/
 # Local reference solutions — never committed
 ANSWER_KEY_*
 
-# Local working notes — never committed
+# Local working notes — never committed. CLAUDE.md is Claude Code's per-machine
+# instructions file: each machine keeps its own, pointing at the tracked
+# WORKING_AGREEMENT.md (see its §6). LEARNING_LOG.md is a per-person log, untracked
+# since 2026-10-26.
+CLAUDE.md
+CLAUDE.local.md
 LEARNING_LOG.md
 PHASE_HANDOFF_PLAYBOOK.md
 
 # NOTE: data/, results/, figures/ are committed on purpose (see PROJECT_LOG.md §13).
 
+# Claude Code per-machine settings and local tooling — never committed
+.claude/settings.local.json
+.claude/scripts/

@@ -1,6 +1,6 @@
 [project]
 name = "commodity-tsmom"
-version = "0.1.0"
+version = "1.0.0"
 description = "Systematic time-series momentum strategy on liquid commodity futures"
 readme = "README.md"
 license = { text = "MIT" }

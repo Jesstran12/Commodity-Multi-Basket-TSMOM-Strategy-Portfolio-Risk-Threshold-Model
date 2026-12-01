@@ -3,24 +3,25 @@
 Each Makefile target maps to one stage. Stages are registered here as they land; an
 unimplemented stage exits with a clear message rather than silently doing nothing. The
 stage functions that read the snapshot and write ``results/`` (``run_backtest``,
-``run_benchmarks``, ``run_metrics``, ``load_or_run_grid``, ``run_robustness``) live here
-because this is one of the four modules allowed to do I/O (PROJECT_LOG.md §13); the engine,
-the benchmarks, the metrics, the inference statistics, the robustness and sub-period
-analyses and the report formatters stay pure.
+``run_benchmarks``, ``run_metrics``, ``load_or_run_grid``, ``run_robustness``), the
+figures (``run_figures``) and the README (``run_report``) live here because this is one
+of the four modules allowed to do I/O (PROJECT_LOG.md §13); the engine, the benchmarks,
+the metrics, the inference statistics, the robustness and sub-period analyses, the figure
+builders and the report formatters stay pure.
 """
 
 from __future__ import annotations
 
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pandas as pd
 
 from src.backtest import BacktestResult, backtest_summary, run
 from src.benchmark import ew_vol_targeted_weights, ew_weights, external_returns
-from src.config import ANNUALISATION, Config, dump_resolved, load_config
+from src.config import ANNUALISATION, Config, CostsConfig, dump_resolved, load_config
 from src.data import clean_price_index, clean_returns, load_benchmark, sha256_of
 from src.inference import (
     deflated_sharpe,
@@ -29,8 +30,28 @@ from src.inference import (
     probabilistic_sharpe,
 )
 from src.metrics import performance, summarise
+from src.plots import (
+    cost_curves,
+    drawdown_figure,
+    equity_curve_figure,
+    exposure_figure,
+    exposure_table,
+    is_oos_figure,
+    param_sensitivity_figure,
+    returns_by_subperiod_figure,
+    rolling_sharpe_figure,
+    save_figure,
+    sensitivity_table,
+)
 from src.portfolio import SizingResult, size_positions, sizing_summary
-from src.report import format_metrics_md, is_oos_md, metrics_json, subperiods_md, sweeps_md
+from src.report import (
+    format_metrics_md,
+    inject_between_markers,
+    is_oos_md,
+    metrics_json,
+    subperiods_md,
+    sweeps_md,
+)
 from src.robustness import (
     GRID_COLUMNS,
     GRID_DTYPES,
@@ -70,6 +91,30 @@ IS_OOS_REPORT = "is_oos.md"
 SUBPERIODS_REPORT = "subperiods.md"
 SWEEPS_REPORT = "sweeps.md"
 """File names under ``paths.results_dir``. I/O settings, not strategy parameters."""
+
+README_FILE = "README.md"
+
+FIGURE_FILES = (
+    "equity_curve.png",
+    "drawdown.png",
+    "param_sensitivity.png",
+    "returns_by_subperiod.png",
+    "rolling_sharpe.png",
+    "is_oos.png",
+    "exposure.png",
+)
+"""The files ``run_figures`` writes under ``paths.figures_dir``, in order (§6)."""
+
+REPORT_FILES = (
+    BACKTEST_REPORT,
+    BENCHMARKS_REPORT,
+    METRICS_TABLE,
+    IS_OOS_REPORT,
+    SUBPERIODS_REPORT,
+    SWEEPS_REPORT,
+)
+"""The Markdown reports ``run_report`` regenerates under ``paths.results_dir``, in order.
+``data_quality.md`` is the panel stage's and is not among them."""
 
 BENCHMARK_COLUMNS = (
     "ew_long_only_gross",
@@ -171,6 +216,30 @@ class RobustnessRun:
     rolling_summary: pd.DataFrame
     labels: pd.Series
     regimes: pd.DataFrame
+
+
+@dataclass(frozen=True)
+class FiguresRun:
+    """What ``run_figures`` computes: the robustness and metrics runs it drew from, the
+    Sharpe ratio of each of the five series as the equity legend shows it (the metrics
+    table's), and the path of every figure written, keyed by ``FIGURE_FILES`` in order."""
+
+    robustness: RobustnessRun
+    metrics: MetricsRun
+    sharpes: dict[str, float]
+    paths: dict[str, Path]
+
+
+@dataclass(frozen=True)
+class ReportRun:
+    """What ``run_report`` computes: the metrics and robustness runs that regenerated the
+    reports, the path of each report keyed by ``REPORT_FILES`` in order, and the README
+    the metrics table was injected into."""
+
+    metrics: MetricsRun
+    robustness: RobustnessRun
+    reports: dict[str, Path]
+    readme: Path
 
 
 # ---------------------------------------------------------------------- stage helpers
@@ -741,6 +810,112 @@ def run_robustness(cfg: Config, root: str | Path) -> RobustnessRun:
     )
 
 
+# ----------------------------------------------------------- F7.1-F7.5 figures stage
+
+
+def run_figures(cfg: Config, root: str | Path) -> FiguresRun:
+    """``make figures``: the seven §6 figures from the snapshot to ``paths.figures_dir``.
+    No network.
+
+    Steps, all relative to ``root``:
+
+    1. ``r = run_robustness(cfg, root)`` (the grid from its cache, the five daily series,
+       the sub-period tables, the IS/OOS table) and ``m = run_metrics(cfg, root, n,
+       std)`` with the grid's ``trial_stats``, so the equity legend carries exactly the
+       Sharpe ratios of ``results/metrics_table.md``; ``bt = run_backtest(cfg, root)`` for
+       the positions;
+    2. the figures, each through ``src.plots`` and :func:`plots.save_figure`:
+       ``equity_curve.png`` (the five series, log scale, Sharpe in the legend);
+       ``drawdown.png`` (strategy gross and net, the long-only basket);
+       ``param_sensitivity.png`` (:func:`plots.sensitivity_table` and
+       :func:`plots.cost_curves` of the grid, the default cell outlined);
+       ``returns_by_subperiod.png`` (blocks and years for the strategy gross and net and
+       the long-only basket); ``rolling_sharpe.png`` (the five series);
+       ``is_oos.png`` (the IS/OOS table at the default cost beside the same selection at
+       zero cost, the gross view, when the sweep has a zero cost); ``exposure.png``
+       (:func:`plots.exposure_table` of the positions over the strategy's life, the
+       leverage cap drawn).
+
+    Returns a :class:`FiguresRun`. Deterministic: the PNGs carry no timestamp, so two
+    runs on the same snapshot and config write byte-identical files.
+    """
+    root = Path(root)
+    rb = cfg.robustness
+    r = run_robustness(cfg, root)
+    n, std = trial_stats(r.grid.grid, cfg.costs.cost_bps)
+    m = run_metrics(cfg, root, n, std)
+    bt = run_backtest(cfg, root)
+    returns = r.returns
+    gross, net, long_only = returns.columns[0], returns.columns[1], returns.columns[2]
+    sharpes = {name: float(m.metrics[name]["sharpe"]) for name in returns.columns}
+
+    grid = r.grid.grid
+    if 0.0 in [float(c) for c in rb.cost_bps_sweep]:
+        gross_is_oos, _ = is_oos(grid, replace(cfg, costs=CostsConfig(cost_bps=0.0)))
+    else:
+        gross_is_oos = r.is_oos_table.assign(sharpe_is=float("nan"), sharpe_oos=float("nan"))
+    positions = bt.result.positions.loc[returns.index]
+
+    figures = {
+        FIGURE_FILES[0]: equity_curve_figure(returns, sharpes),
+        FIGURE_FILES[1]: drawdown_figure(returns[[gross, net, long_only]]),
+        FIGURE_FILES[2]: param_sensitivity_figure(
+            sensitivity_table(grid, cfg),
+            cost_curves(grid, cfg),
+            (cfg.signal.lookback, cfg.sizing.vol_window),
+            cfg.costs.cost_bps,
+        ),
+        FIGURE_FILES[3]: returns_by_subperiod_figure(r.blocks, r.years, [gross, net, long_only]),
+        FIGURE_FILES[4]: rolling_sharpe_figure(r.rolling, rb.rolling_sharpe_years),
+        FIGURE_FILES[5]: is_oos_figure(r.is_oos_table, gross_is_oos, rb.is_end, rb.oos_start),
+        FIGURE_FILES[6]: exposure_figure(exposure_table(positions), cfg.sizing.leverage_cap),
+    }
+    out = root / cfg.paths.figures_dir
+    paths = {name: save_figure(fig, out / name) for name, fig in figures.items()}
+    return FiguresRun(robustness=r, metrics=m, sharpes=sharpes, paths=paths)
+
+
+# --------------------------------------------------------------- F7.6 report stage
+
+
+def _default_readme(root: Path) -> Path:
+    """The README the report stage injects into: ``root / README.md``."""
+    return root / README_FILE
+
+
+def run_report(cfg: Config, root: str | Path, readme: str | Path | None = None) -> ReportRun:
+    """``make report``: regenerate every Markdown report under ``paths.results_dir`` and
+    paste the metrics table into the README between its markers. No network.
+
+    Steps, all relative to ``root``:
+
+    1. ``load_or_run_grid`` (from its cache) and its ``trial_stats``; ``run_metrics`` with
+       them (rewrites ``backtest.md``, ``benchmarks.md``, ``metrics.json`` and
+       ``metrics_table.md``); ``run_robustness`` (rewrites ``is_oos.md``,
+       ``subperiods.md`` and ``sweeps.md``);
+    2. read ``readme`` (``root / README.md`` unless given) and write it back with
+       ``results/metrics_table.md`` injected between ``METRICS_START`` and ``METRICS_END``
+       through :func:`report.inject_between_markers`, which raises ``ValueError`` before
+       anything is written when the markers are missing. Injecting twice leaves the file
+       unchanged.
+
+    Returns a :class:`ReportRun`.
+    """
+    root = Path(root)
+    grid = load_or_run_grid(cfg, root)
+    n, std = trial_stats(grid.grid, cfg.costs.cost_bps)
+    m = run_metrics(cfg, root, n, std)
+    r = run_robustness(cfg, root)
+    out = root / cfg.paths.results_dir
+    reports = {name: out / name for name in REPORT_FILES}
+
+    readme_path = Path(readme) if readme is not None else _default_readme(root)
+    text = readme_path.read_text()
+    injected = inject_between_markers(text, reports[METRICS_TABLE].read_text())
+    readme_path.write_text(injected)
+    return ReportRun(metrics=m, robustness=r, reports=reports, readme=readme_path)
+
+
 # ------------------------------------------------------------------------- stages
 
 
@@ -819,6 +994,23 @@ def _stage_robustness() -> None:
     )
 
 
+def _stage_figures() -> None:
+    cfg = load_config()
+    f = run_figures(cfg, ROOT)
+    print(f"figures: {len(f.paths)} files written to {cfg.paths.figures_dir}/")
+    for name, path in f.paths.items():
+        print(f"  {name}  ({path.stat().st_size / 1024:.0f} KB)")
+
+
+def _stage_report() -> None:
+    cfg = load_config()
+    r = run_report(cfg, ROOT)
+    print(f"report: {len(r.reports)} reports regenerated under {cfg.paths.results_dir}/")
+    for name in r.reports:
+        print(f"  {name}")
+    print(f"{r.readme.name}: metrics table injected between the markers")
+
+
 STAGES: dict[str, Callable[[], None]] = {
     "data": _stage_data,
     "panel": _stage_panel,
@@ -826,6 +1018,8 @@ STAGES: dict[str, Callable[[], None]] = {
     "benchmarks": _stage_benchmarks,
     "metrics": _stage_metrics,
     "robustness": _stage_robustness,
+    "figures": _stage_figures,
+    "report": _stage_report,
 }
 
 KNOWN_STAGES = (
@@ -862,12 +1056,15 @@ __all__ = [
     "BENCHMARKS_REPORT",
     "BENCHMARK_COLUMNS",
     "BOOK_KEYS",
+    "FIGURE_FILES",
     "GRID_FILE",
     "IS_OOS_REPORT",
     "METRICS_FILE",
     "METRICS_SERIES",
     "METRICS_TABLE",
     "POSITIONS_FILE",
+    "README_FILE",
+    "REPORT_FILES",
     "RESOLVED_CONFIG",
     "RETURNS_FILE",
     "SUBPERIODS_REPORT",
@@ -875,15 +1072,19 @@ __all__ = [
     "TRIALS_KEYS",
     "BacktestRun",
     "BenchmarkRun",
+    "FiguresRun",
     "GridRun",
     "MetricsRun",
+    "ReportRun",
     "RobustnessRun",
     "format_summary_md",
     "load_or_run_grid",
     "main",
     "run_backtest",
     "run_benchmarks",
+    "run_figures",
     "run_metrics",
+    "run_report",
     "run_robustness",
 ]
 

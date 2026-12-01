@@ -47,7 +47,8 @@ report:
 	$(CLI) report
 
 notebook:
-	$(UV) jupyter nbconvert --to notebook --execute --inplace notebooks/strategy.ipynb
+	$(UV) jupyter nbconvert --to notebook --execute --inplace \
+		--ExecutePreprocessor.record_timing=False notebooks/strategy.ipynb
 
 all: panel backtest benchmarks metrics robustness figures report
 

@@ -24,6 +24,7 @@ from src.cli import (
     BENCHMARKS_FILE,
     BENCHMARKS_REPORT,
     BOOK_KEYS,
+    FIGURE_FILES,
     GRID_FILE,
     IS_OOS_REPORT,
     KNOWN_STAGES,
@@ -31,6 +32,7 @@ from src.cli import (
     METRICS_SERIES,
     METRICS_TABLE,
     POSITIONS_FILE,
+    REPORT_FILES,
     RESOLVED_CONFIG,
     RETURNS_FILE,
     STAGES,
@@ -39,15 +41,19 @@ from src.cli import (
     TRIALS_KEYS,
     BacktestRun,
     BenchmarkRun,
+    FiguresRun,
     GridRun,
     MetricsRun,
+    ReportRun,
     RobustnessRun,
     format_summary_md,
     load_or_run_grid,
     main,
     run_backtest,
     run_benchmarks,
+    run_figures,
     run_metrics,
+    run_report,
     run_robustness,
 )
 from src.config import ANNUALISATION, Config, load_config
@@ -59,6 +65,7 @@ from src.inference import (
     probabilistic_sharpe,
 )
 from src.metrics import METRIC_KEYS, PERFORMANCE_KEYS, monthly_returns, summarise
+from src.plots import drawdown_curve
 from src.portfolio import SUMMARY_KEYS as SIZING_KEYS
 from src.report import (
     METRIC_ROWS,
@@ -546,7 +553,8 @@ class TestMetricsSnapshot:
     def test_strategy_net_inference(self):
         m, _ = cached_metrics()
         e = m.metrics["Strategy (net)"]
-        # t = 0.339964 * sqrt(6410 / 252) = 0.339964 * 5.043462 = 1.71459
+        # t = 0.339964 * sqrt(6410 / 252) = 0.339964 * 5.043462 = 1.71459 (the signal's
+        # tie rule, Decision 64, moved the net Sharpe from 0.3422 to 0.3400)
         assert e["sharpe_t_stat"] == pytest.approx(0.339964 * np.sqrt(6410 / 252), abs=1e-5)
         assert e["sharpe_ci_low"] == pytest.approx(-0.0380, abs=1e-4)
         assert e["sharpe_ci_high"] == pytest.approx(0.7167, abs=1e-4)
@@ -901,6 +909,140 @@ class TestStageWiring:
         assert (tmp_path / SWEEPS_REPORT).exists()
 
 
+# ------------------------------------------------------------ F7 figures and report
+
+
+def figures_config(root_dir: Path) -> Config:
+    """``small_grid_config`` with ``paths.figures_dir`` beside its results directory."""
+    return small_grid_config(root_dir / "results", paths__figures_dir=str(root_dir / "figures"))
+
+
+class TestRunFigures:
+    def test_writes_every_figure_as_a_png(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        f = run_figures(cfg, ROOT)
+        assert isinstance(f, FiguresRun)
+        assert tuple(f.paths) == FIGURE_FILES
+        assert set(FIGURE_FILES) == {
+            "equity_curve.png",
+            "drawdown.png",
+            "param_sensitivity.png",
+            "returns_by_subperiod.png",
+            "rolling_sharpe.png",
+            "is_oos.png",
+            "exposure.png",
+        }
+        for name, path in f.paths.items():
+            assert path == tmp_path / "figures" / name
+            assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", name
+
+    def test_figures_dir_is_created_and_nothing_else_is_written_there(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        run_figures(cfg, ROOT)
+        assert sorted(p.name for p in (tmp_path / "figures").iterdir()) == sorted(FIGURE_FILES)
+
+    def test_equity_legend_carries_the_metrics_sharpe(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        f = run_figures(cfg, ROOT)
+        m = json.loads((tmp_path / "results" / METRICS_FILE).read_text())
+        for name in METRICS_SERIES:
+            assert f.sharpes[name] == pytest.approx(m[name]["sharpe"])
+
+    def test_drawdown_trough_is_the_max_drawdown(self):
+        bt, _ = cached_backtest()
+        life = bt.result.gross_returns.notna()
+        net = bt.result.net_returns[life].to_frame("net")
+        assert drawdown_curve(net)["net"].min() == pytest.approx(bt.summary["max_drawdown_net"])
+
+    def test_two_runs_write_byte_identical_figures(self, tmp_path):
+        a = run_figures(figures_config(tmp_path / "a"), ROOT)
+        b = run_figures(figures_config(tmp_path / "b"), ROOT)
+        for name in FIGURE_FILES:
+            assert a.paths[name].read_bytes() == b.paths[name].read_bytes(), name
+
+    def test_stage_prints_the_files(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(cli, "load_config", lambda: figures_config(tmp_path))
+        cli._stage_figures()
+        printed = capsys.readouterr().out
+        assert "equity_curve.png" in printed and "exposure.png" in printed
+
+
+class TestRunReport:
+    def test_regenerates_every_report_and_injects_the_readme(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        readme = tmp_path / "README.md"
+        readme.write_text(
+            "# Title\n\nText.\n\n<!-- METRICS:START -->\nold\n<!-- METRICS:END -->\n\nTail.\n"
+        )
+        r = run_report(cfg, ROOT, readme=readme)
+        assert isinstance(r, ReportRun)
+        results = tmp_path / "results"
+        assert tuple(r.reports) == REPORT_FILES
+        assert set(REPORT_FILES) == {
+            BACKTEST_REPORT,
+            BENCHMARKS_REPORT,
+            METRICS_TABLE,
+            IS_OOS_REPORT,
+            SUBPERIODS_REPORT,
+            SWEEPS_REPORT,
+        }
+        for name in REPORT_FILES:
+            assert (results / name).exists(), name
+        assert (results / METRICS_FILE).exists()
+        table = (results / METRICS_TABLE).read_text()
+        text = readme.read_text()
+        assert text.startswith("# Title\n\nText.\n\n<!-- METRICS:START -->\n")
+        assert text.endswith("<!-- METRICS:END -->\n\nTail.\n")
+        assert table.strip("\n") in text
+        assert "old" not in text
+        assert r.readme == readme
+
+    def test_readme_defaults_to_the_root(self, tmp_path, monkeypatch):
+        cfg = figures_config(tmp_path)
+        (tmp_path / "README.md").write_text("<!-- METRICS:START -->\n<!-- METRICS:END -->\n")
+        # A root other than the repository would have no snapshot, so point the data at
+        # the real one and the README at the scratch copy.
+        data_root = ROOT
+        monkeypatch.setattr(cli, "_default_readme", lambda root: tmp_path / "README.md")
+        r = run_report(cfg, data_root)
+        assert r.readme == tmp_path / "README.md"
+        assert "| Metric |" in (tmp_path / "README.md").read_text()
+
+    def test_metrics_are_deflated_by_the_grid(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        readme = tmp_path / "README.md"
+        readme.write_text("<!-- METRICS:START -->\n<!-- METRICS:END -->\n")
+        run_report(cfg, ROOT, readme=readme)
+        m = json.loads((tmp_path / "results" / METRICS_FILE).read_text())
+        assert m["Strategy (net)"]["n_trials"] == 2
+        assert "| Trials counted | 2 | 2 | 1 | 1 | 1 |" in readme.read_text()
+
+    def test_injecting_twice_is_idempotent(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        readme = tmp_path / "README.md"
+        readme.write_text("a\n<!-- METRICS:START -->\n<!-- METRICS:END -->\nb\n")
+        run_report(cfg, ROOT, readme=readme)
+        once = readme.read_text()
+        run_report(cfg, ROOT, readme=readme)
+        assert readme.read_text() == once
+
+    def test_readme_without_markers_raises_before_writing(self, tmp_path):
+        cfg = figures_config(tmp_path)
+        readme = tmp_path / "README.md"
+        readme.write_text("no markers\n")
+        with pytest.raises(ValueError):
+            run_report(cfg, ROOT, readme=readme)
+        assert readme.read_text() == "no markers\n"
+
+    def test_stage_prints_the_files(self, tmp_path, monkeypatch, capsys):
+        (tmp_path / "README.md").write_text("<!-- METRICS:START -->\n<!-- METRICS:END -->\n")
+        monkeypatch.setattr(cli, "load_config", lambda: figures_config(tmp_path))
+        monkeypatch.setattr(cli, "_default_readme", lambda root: tmp_path / "README.md")
+        cli._stage_report()
+        printed = capsys.readouterr().out
+        assert METRICS_TABLE in printed and "README.md" in printed
+
+
 # --------------------------------------------------------------------------- main
 
 
@@ -928,11 +1070,24 @@ class TestMain:
         stages = all_line.split(":", 1)[1].split()
         assert stages.index("robustness") == stages.index("metrics") + 1
 
-    def test_usage_and_unimplemented_stage_exit_codes(self, capsys):
+    def test_usage_and_unimplemented_stage_exit_codes(self, capsys, monkeypatch):
         assert main([]) == 2
         assert main(["nonsense"]) == 2
+        monkeypatch.setattr(cli, "STAGES", {k: v for k, v in STAGES.items() if k != "figures"})
         assert main(["figures"]) == 1
         assert "not implemented" in capsys.readouterr().err
+
+    def test_every_known_stage_is_registered(self):
+        assert set(STAGES) == set(KNOWN_STAGES)
+
+    def test_figures_and_report_close_the_pipeline_in_all(self):
+        makefile = (ROOT / "Makefile").read_text()
+        assert "\nfigures:\n\t$(CLI) figures\n" in makefile
+        assert "\nreport:\n\t$(CLI) report\n" in makefile
+        all_line = next(line for line in makefile.splitlines() if line.startswith("all:"))
+        stages = all_line.split(":", 1)[1].split()
+        assert stages[-2:] == ["figures", "report"]
+        assert stages.index("figures") == stages.index("robustness") + 1
 
     def test_nan_free_results_for_the_strategy(self):
         bt, _ = cached_backtest()

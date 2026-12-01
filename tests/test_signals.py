@@ -127,15 +127,23 @@ class TestTsmom:
         expected = pd.Series([NA, NA, 0.0, 0.0, 0.0, 0.0], index=D[:6], name="A")
         assert_series_equal(out["A"], expected)
 
-    def test_rounding_leftover_at_a_tie_is_zero(self):
-        # A price back at its old level can come out of the cumulative-product index as
-        # 1 +/- 1e-16 rather than exactly 1, with a sign that depends on the machine. Within
-        # TIE_TOLERANCE that is a tie (0); just outside it is a real move.
-        eps = 4.440892098500626e-16  # the leftover seen on copper, 2007-11-30
-        p = frame(A=[100.0, 100.0 * (1 + eps), 100.0 * (1 - eps), 100.0 * (1 + 10 * TIE_TOLERANCE)])
+    def test_a_price_back_at_its_level_within_rounding_is_zero(self):
+        # 0.1 * 3 is 0.30000000000000004, not 0.3: a clean price index rebuilt from returns
+        # lands a few ulps off the level it had a lookback ago, and the trailing return is
+        # +-1.5e-16 rather than 0. The spec's tie (P(t) == P(t-L)) must still read 0, and
+        # identically on every platform, so the sign is taken with TIE_TOLERANCE.
+        p = frame(A=[0.3, 0.1 * 3, 0.3, 0.1 * 3, 0.3, 0.1 * 3])
         out = tsmom(p, lookback=1)
-        expected = pd.Series([NA, 0.0, 0.0, 1.0], index=D[:4], name="A")
+        expected = pd.Series([NA, 0.0, 0.0, 0.0, 0.0, 0.0], index=D[:6], name="A")
         assert_series_equal(out["A"], expected)
+
+    def test_the_tie_tolerance_does_not_swallow_a_genuine_move(self):
+        # A trailing return of +-1e-9 is a real move (the snapshot's smallest is 3e-5).
+        p = frame(A=[1.0, 1.0 + 1e-9, 1.0, 1.0 - 1e-9, 1.0, 1.0])
+        out = tsmom(p, lookback=1)
+        expected = pd.Series([NA, 1.0, -1.0, -1.0, 1.0, 0.0], index=D[:6], name="A")
+        assert_series_equal(out["A"], expected)
+        assert 0 < TIE_TOLERANCE < 1e-9
 
     def test_values_are_float_and_in_the_signal_set(self):
         rng = np.random.default_rng(3)
