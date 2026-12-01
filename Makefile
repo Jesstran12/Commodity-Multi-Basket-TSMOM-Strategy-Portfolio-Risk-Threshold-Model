@@ -5,7 +5,7 @@ UV := uv run
 CLI := $(UV) python -m src.cli
 
 .PHONY: setup lint format test data panel backtest benchmarks metrics robustness figures report \
-        notebook all clean
+        notebook all clean explorer
 
 setup:
 	uv sync
@@ -51,6 +51,12 @@ notebook:
 		--ExecutePreprocessor.record_timing=False notebooks/strategy.ipynb
 
 all: panel backtest benchmarks metrics robustness figures report
+
+# The window explorer's data (scripts/export_explorer_data.py), rebuilt after `make all`
+# into the explorer page given as EXPLORER_HTML; data.json is written beside the page.
+explorer:
+	@test -n "$(EXPLORER_HTML)" || { echo "usage: make explorer EXPLORER_HTML=<path to the explorer page>"; exit 2; }
+	$(UV) python scripts/export_explorer_data.py --html $(EXPLORER_HTML)
 
 clean:
 	rm -rf .pytest_cache .ruff_cache
